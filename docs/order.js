@@ -58,6 +58,8 @@ export const stages = [
   { id: 'creation', label: 'Создание', title: 'Создание заявки', hint: 'Оформление списка товаров' },
   { id: 'matching', label: 'Подбор товаров', title: 'Подбор товаров', hint: 'Исходная заявка' },
   { id: 'review', label: 'Согласование', title: 'Согласование предложения', hint: 'Нужно ваше подтверждение' },
+  { id: 'revision', label: 'Доработка', title: 'На доработке', hint: 'Менеджер проверяет запрос' },
+  { id: 'payment', label: 'Согласовано', title: 'Ожидание оплаты', hint: 'Предложение согласовано' },
   { id: 'shipping', label: 'Отгрузка', title: 'Подготовка к отгрузке', hint: 'Счёт оплачен' },
 ];
 
@@ -69,21 +71,25 @@ function withoutOffer({ id, clientName, quantity, unit }) {
   };
 }
 
-export function scenario(order, id) {
+export function scenario(order, id, clarified = []) {
   const stage = stages.find(step => step.id === id);
   if (!stage) throw new Error('Неизвестный сценарий');
   let items = order.items;
   if (id === 'creation') items = order.items.map(withoutOffer);
-  if (id === 'review' || id === 'shipping') {
-    // К согласованию в демо поставщики ответили по всем оставшимся запросам.
-    const proposal = order.items.map(item => item.status === 'pending'
-      ? { ...item, status: 'unavailable' }
-      : item);
+  if (['review', 'revision', 'payment', 'shipping'].includes(id)) {
+    const proposal = order.items.map(item => {
+      if (item.status === 'pending') return { ...item, status: 'unavailable' };
+      if (!isMatched(item) || !clarified.includes(item.id)) return item;
+      // В демо менеджер подтверждает раннюю границу срока. Цены в PDF сохраняются.
+      const eta = item.shippingEta?.replace(/^(2|5)-\d+ рабочих (дня|дней)/, '$1 рабочих $2');
+      return { ...item, shippingEta: eta };
+    });
     items = id === 'shipping' ? proposal.filter(isMatched) : proposal;
   }
   const counts = summarize(items);
   const payment = !counts.matched ? 'none' : id === 'shipping' ? 'paid' : order.paymentStatus;
-  return { stage, items, counts, payment, invoice: counts.matched ? order.invoice : null };
+  const invoice = counts.matched && id !== 'revision' ? order.invoice : null;
+  return { stage, items, counts, payment, invoice };
 }
 
 const normalize = text => text.toLowerCase().replaceAll('ё', 'е').trim().replace(/\s+/g, ' ');
@@ -96,7 +102,8 @@ export function filterItems(items, filter, query) {
 
 export function shippingText(eta) {
   if (!eta) return ['Уточняется', ''];
-  const match = /^(\d+)-(\d+) рабочих (?:дня|дней) после оплаты$/.exec(eta);
+  const match = /^(\d+)(?:-(\d+))? рабочих (?:дня|дней) после оплаты$/.exec(eta);
   if (!match) return [eta, ''];
-  return [`${match[1]}–${match[2]} раб. ${eta.includes('дней') ? 'дней' : 'дня'}`, 'после оплаты'];
+  const days = match[2] ? `${match[1]}–${match[2]}` : match[1];
+  return [`${days} раб. ${eta.includes('дней') ? 'дней' : 'дня'}`, 'после оплаты'];
 }

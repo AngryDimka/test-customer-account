@@ -1,4 +1,5 @@
 import { validateOrder, stages, scenario, filterItems, money, shippingText } from './order.js';
+import { setupReview } from './review.js';
 
 const $ = selector => document.querySelector(selector);
 const filters = [...document.querySelectorAll('[data-filter]')];
@@ -6,6 +7,7 @@ const check = '<svg class="icon" aria-hidden="true"><use href="./assets/icons.sv
 const paymentLabels = { none: 'Нет счёта', unpaid: 'Не оплачено', paid: 'Оплачено' };
 let order;
 let view;
+let decisions;
 let filter = 'all';
 
 function showCompany(payer) {
@@ -49,20 +51,26 @@ function showProgress({ stage, counts }) {
   const notes = {
     creation: ['Оформляем заявку по вашему списку. Затем начнём подбор товаров у поставщиков.', 'Пока от вас ничего не требуется.'],
     matching: [`Подобрано ${matched} из ${all} позиций. Уточняем цены и сроки отгрузки у поставщиков.`, 'Пока от вас ничего не требуется.'],
-    review: [`В наличии ${matched} из ${all} позиций. Проверьте цены и сроки отгрузки.`, 'Согласуйте предложение с менеджером.'],
+    review: [`В наличии ${matched} из ${all} позиций. Проверьте цены и сроки отгрузки.`, ''],
+    revision: ['Менеджер рассматривает ваш запрос.', 'Дождитесь обновлённого предложения.'],
+    payment: ['Предложение согласовано. После оплаты начнём собирать товары.', decisions.state ? 'Для проверки выберите «Демо» → «Оплата поступила».' : 'В демо оплачивать счёт не нужно.'],
     shipping: [`Собираем ${positions(matched)} по оплаченному счёту. Сроки отгрузки указаны ниже.`, 'От вас ничего не требуется.'],
   };
   $('#stage-title').textContent = stage.title;
   const [description, action] = notes[stage.id];
-  const noStock = !matched && ['review', 'shipping'].includes(stage.id);
+  const noStock = !matched && ['review', 'payment', 'shipping'].includes(stage.id);
   $('#description').textContent = noStock ? 'В наличии нет товаров из вашей заявки.' : description;
   $('#action').textContent = noStock ? 'Свяжитесь с менеджером для подбора замены.' : action;
-  const current = stages.indexOf(stage);
-  $('.steps').replaceChildren(...stages.map((step, index) => {
+  // Доработка — часть согласования. Оплата отражается отдельно от обработки.
+  const path = stages.filter(step => !['revision', 'payment'].includes(step.id));
+  const reviewIndex = path.findIndex(step => step.id === 'review');
+  if (['revision', 'payment'].includes(stage.id)) path[reviewIndex] = stage;
+  const current = path.indexOf(stage);
+  $('.steps').replaceChildren(...path.map((step, index) => {
     const li = document.createElement('li');
-    const done = index < current;
+    const done = index < current || step.id === 'payment';
     if (done) li.className = 'done';
-    if (index === current) li.setAttribute('aria-current', 'step');
+    if (index === current && !done) li.setAttribute('aria-current', 'step');
     const label = step.id === 'matching' ? 'Подбор<span class="wide"> товаров</span>' : step.label;
     li.innerHTML = `<span class="marker">${done ? check : ''}</span><span>${label}</span>`;
     if (done) li.setAttribute('aria-label', step.label + ' — завершено');
@@ -72,8 +80,10 @@ function showProgress({ stage, counts }) {
 
 function showInvoice({ stage, counts, payment, invoice }) {
   const { total, matched, all } = counts;
-  const fixed = stage.id === 'review' || stage.id === 'shipping';
-  $('#sum-title').textContent = fixed ? 'Сумма по счёту' : 'Сумма по заявке';
+  const fixed = !['creation', 'matching'].includes(stage.id);
+  const revising = stage.id === 'revision';
+  $('#obsolete').hidden = !revising;
+  $('#sum-title').textContent = revising ? 'Прежняя сумма' : fixed ? 'Сумма по счёту' : 'Сумма по заявке';
   $('#payment').textContent = paymentLabels[payment];
   $('#payment').dataset.status = payment;
   $('#amount').textContent = money(total);
@@ -81,6 +91,7 @@ function showInvoice({ stage, counts, payment, invoice }) {
   $('#no-invoice').hidden = Boolean(invoice);
   if (!invoice) {
     $('#total-note').textContent = fixed ? 'Нет товаров для выставления счёта.' : 'Сумму рассчитаем, когда подберём товары.';
+    if (revising) $('#total-note').textContent = 'Сумма может измениться после доработки.';
     $('#no-invoice').hidden = fixed;
     $('#download').removeAttribute('href');
     return;
@@ -88,6 +99,7 @@ function showInvoice({ stage, counts, payment, invoice }) {
   const totals = {
     matching: `За ${matched} из ${all} позиций. Сумма может измениться.`,
     review: `В счёт включено ${matched} из ${all} позиций.`,
+    payment: `Согласовано ${matched} из ${all} позиций.`,
     shipping: `Счёт № ${invoice.number} оплачен полностью.`,
   };
   $('#total-note').textContent = totals[stage.id];
@@ -95,7 +107,7 @@ function showInvoice({ stage, counts, payment, invoice }) {
   $('#download').href = './materials/' + invoice.filename;
   $('#download').download = invoice.filename;
   $('#download').title = 'Счёт № ' + invoice.number;
-  $('#invoice-note').textContent = fixed
+  $('#invoice-note').textContent = fixed && stage.id !== 'payment'
     ? 'На дату выставления счёта · Не для оплаты'
     : `№ ${invoice.number} · Учебный счёт, не для оплаты`;
 }
@@ -122,6 +134,12 @@ function itemRow(item) {
     const [days, after] = shippingText(item.shippingEta);
     cell('.days').textContent = days;
     cell('.after').textContent = after;
+    if (decisions.state?.clarified.includes(item.id)) {
+      const tag = document.createElement('span');
+      tag.className = 'clarified';
+      tag.textContent = 'Уточнено';
+      cell('.shipment').append(tag);
+    }
     cell('.supplier').textContent = productName(item.supplierName);
     cell('.sku').textContent = item.supplierSku;
     // Иллюстрации для девяти учебных артикулов в сетке 3 × 3.
@@ -159,7 +177,9 @@ function clearFilters() {
 }
 
 function selectScenario(id) {
-  view = scenario(order, id);
+  view = scenario(order, id, decisions.state?.clarified);
+  decisions.render(view);
+  buildOptions();
   showProgress(view);
   showInvoice(view);
   const { total, matched } = view.counts;
@@ -172,6 +192,8 @@ function selectScenario(id) {
     creation: 'У всех позиций пока нет цены.',
     matching: 'Позиции без цены не входят в сумму и счёт.',
     review: 'Товары, которых нет в наличии, не входят в счёт.',
+    revision: 'До ответа менеджера цены и сроки могут измениться.',
+    payment: 'В счёт входят только согласованные товары.',
     shipping: 'В списке только согласованные и оплаченные товары.',
   };
   $('#excluded').textContent = notes[id];
@@ -189,18 +211,29 @@ function toggleDemo(open) {
 }
 
 function buildOptions() {
-  $('#options').replaceChildren(...stages.map(stage => {
+  const flow = decisions.state;
+  const choices = flow ? [] : stages.filter(stage => stage.id !== 'revision');
+  if (flow?.id === 'revision') {
+    choices.push({ id: 'reply', title: 'Ответ менеджера', hint: 'Вернуть на согласование' });
+  }
+  if (flow?.id === 'payment') {
+    choices.push({ id: 'paid', title: 'Оплата поступила', hint: 'Перейти к подготовке отгрузки' });
+  }
+  if (flow) choices.push({ id: 'reset', title: 'Начать демо заново', hint: 'Сбросить сохранённое решение' });
+  $('#options').replaceChildren(...choices.map(choice => {
     const button = document.createElement('button');
     button.type = 'button';
-    button.dataset.id = stage.id;
-    const hint = stage.id === 'matching'
-      ? `${stage.hint} · ${order.processedCount} из ${order.totalCount}`
-      : stage.hint;
-    button.innerHTML = `<span>${stage.title}<small>${hint}</small></span>${check}`;
+    button.dataset.id = choice.id;
+    const hint = choice.id === 'matching'
+      ? `${choice.hint} · ${order.processedCount} из ${order.totalCount}`
+      : choice.hint;
+    button.innerHTML = `<span>${choice.title}<small>${hint}</small></span>${check}`;
     button.onclick = () => {
-      selectScenario(stage.id);
       toggleDemo(false);
       $('#scenarios').focus();
+      if (!flow) return selectScenario(choice.id);
+      if (choice.id === 'reset' && !confirm('Начать демо заново? Сохранённое решение и запрос будут удалены.')) return;
+      decisions.apply({ type: choice.id });
     };
     return button;
   }));
@@ -249,8 +282,13 @@ async function load() {
     order = validateOrder(await response.json());
     document.title = `Заявка № ${order.number} · Снаблайн`;
     $('#number').textContent = order.number;
-    buildOptions();
-    selectScenario('matching');
+    decisions = setupReview(order, state => {
+      toggleDemo(false);
+      selectScenario(state?.id ?? 'matching');
+      window.scrollTo(0, 0);
+      $('#stage-title').focus({ preventScroll: true });
+    });
+    selectScenario(decisions.state?.id ?? 'matching');
     showCompany(order.payer);
     $('#app').hidden = false;
   } catch {

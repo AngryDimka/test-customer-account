@@ -54,15 +54,23 @@
         </div>
       </div>
 
+      <p class="notice" role="status" id="storage-note" hidden>Хранилище браузера недоступно. Изменения сохранятся только до перезагрузки страницы.</p>
       <div class="overview" aria-live="polite">
         <section class="panel progress" aria-labelledby="stage-title">
           <div class="progress-top">
             <div class="intro">
-              <h2 id="stage-title"></h2>
+              <h2 id="stage-title" tabindex="-1"></h2>
               <p id="description"></p>
               <p id="action"></p>
             </div>
             <img class="illustration" src="./assets/selection.webp" width="660" height="440" alt="">
+          </div>
+          <div class="review-actions" hidden>
+            <button type="button" class="primary" id="approve" aria-haspopup="dialog">
+              <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#check"/></svg>
+              Согласовать предложение
+            </button>
+            <button type="button" class="secondary" id="request-change" aria-haspopup="dialog">Запросить изменения</button>
           </div>
           <ol class="steps" aria-label="Этапы заявки"></ol>
         </section>
@@ -81,6 +89,10 @@
             </a>
             <p class="caption" id="invoice-note"></p>
           </div>
+          <div class="no-invoice" id="obsolete" hidden>
+            <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#clock"/></svg>
+            Счёт неактуален
+          </div>
           <div class="no-invoice" id="no-invoice" hidden>
             <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#clock"/></svg>
             Счёт появится после подбора
@@ -88,6 +100,16 @@
         </section>
       </div>
 
+      <section class="panel feedback" id="feedback" aria-labelledby="feedback-title" hidden>
+        <h2 id="feedback-title">Ваш запрос на изменения</h2>
+        <h3 id="request-label" hidden>Ваш запрос</h3>
+        <p id="request-text"></p>
+        <ul id="request-items"></ul>
+        <div class="reply">
+          <h3 id="reply-label" hidden>Ответ менеджера</h3>
+          <p id="manager-reply"></p>
+        </div>
+      </section>
       <section class="panel items" aria-labelledby="products-heading">
         <div class="toolbar">
           <h2 id="products-heading">Позиции заявки</h2>
@@ -133,6 +155,59 @@
       <footer>Учебная заявка · Реквизиты вымышлены, счёт не предназначен для оплаты</footer>
     </div>
   </main>
+
+  <dialog class="panel decision" id="confirmation" aria-labelledby="confirm-title">
+    <form id="approve-form">
+      <div class="dialog-heading">
+        <h2 id="confirm-title">Согласовать предложение?</h2>
+        <button type="button" class="icon-button" data-dismiss aria-label="Закрыть" autofocus>
+          <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#close"/></svg>
+        </button>
+      </div>
+      <p class="form-hint" id="offer-ref"></p>
+      <details class="offer-summary">
+        <summary><span id="offer-count"></span><strong id="offer-total"></strong></summary>
+        <ul id="offer-rows"></ul>
+      </details>
+      <div class="exclusions">
+        <strong>Не входят в счёт и отгрузку</strong>
+        <ul id="omitted-rows"></ul>
+      </div>
+      <p class="consequence">Заявка перейдёт к ожиданию оплаты. После подтверждения изменить предложение будет нельзя.</p>
+      <label class="tick">
+        <input id="verified" type="checkbox" required autocomplete="off">
+        <span>Я проверил состав, количество, цены и сроки отгрузки всех позиций в счёте</span>
+      </label>
+      <div class="dialog-buttons">
+        <button type="button" class="secondary" data-dismiss>Отмена</button>
+        <button type="submit" class="primary" id="confirm-approve" disabled>Подтвердить согласование</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="panel decision" id="changes" aria-labelledby="changes-title">
+    <form id="changes-form">
+      <div class="dialog-heading">
+        <h2 id="changes-title">Запросить изменения</h2>
+        <button type="button" class="icon-button" data-dismiss aria-label="Закрыть">
+          <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#close"/></svg>
+        </button>
+      </div>
+      <p class="form-hint">Укажите, что нужно изменить. До ответа менеджера согласование будет приостановлено.</p>
+      <details class="choices">
+        <summary>Выбрать позиции <span id="chosen"></span></summary>
+        <div id="choice-rows"></div>
+      </details>
+      <label class="question" for="comment">Какие изменения необходимы?</label>
+      <textarea id="comment" rows="4" placeholder="Например, уточните ближайший срок отгрузки труб" maxlength="500" required aria-describedby="comment-error" autofocus></textarea>
+      <div class="counter"><span id="comment-error" role="alert"></span><span id="char-count">0 / 500</span></div>
+      <p class="form-hint">Демо. Запрос сохранится только в этом браузере.</p>
+      <div class="dialog-buttons">
+        <button type="button" class="secondary" data-dismiss>Отмена</button>
+        <button type="submit" class="primary" id="send-request" disabled>Отправить запрос</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="details" class="panel" aria-labelledby="details-title">
     <div class="dialog-heading">
