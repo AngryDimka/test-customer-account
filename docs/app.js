@@ -1,5 +1,7 @@
 import { validateOrder, stages, scenario, filterItems, money, shippingText } from './order.js';
 import { setupReview } from './review.js';
+import { DEMO_MODE, demoOptions } from './demo.js';
+import { setupContact } from './contact.js';
 
 const $ = selector => document.querySelector(selector);
 const filters = [...document.querySelectorAll('[data-filter]')];
@@ -8,6 +10,7 @@ const paymentLabels = { none: 'Нет счёта', unpaid: 'Не оплачен�
 let order;
 let view;
 let decisions;
+let contact;
 let filter = 'all';
 
 function showCompany(payer) {
@@ -53,7 +56,7 @@ function showProgress({ stage, counts }) {
     matching: [`Подобрано ${matched} из ${all} позиций. Уточняем цены и сроки отгрузки у поставщиков.`, 'Пока от вас ничего не требуется.'],
     review: [`В наличии ${matched} из ${all} позиций. Проверьте цены и сроки отгрузки.`, ''],
     revision: ['Менеджер рассматривает ваш запрос.', 'Дождитесь обновлённого предложения.'],
-    payment: ['Предложение согласовано. После оплаты начнём собирать товары.', decisions.state ? 'Для проверки выберите «Демо» → «Оплата поступила».' : 'В демо оплачивать счёт не нужно.'],
+    payment: ['Предложение согласовано. После оплаты начнём собирать товары.', DEMO_MODE ? 'В демо оплачивать счёт не нужно.' : ''],
     shipping: [`Собираем ${positions(matched)} по оплаченному счёту. Сроки отгрузки указаны ниже.`, 'От вас ничего не требуется.'],
   };
   $('#stage-title').textContent = stage.title;
@@ -176,7 +179,7 @@ function clearFilters() {
   renderRows();
 }
 
-function selectScenario(id) {
+function selectScenario(id = order.processingStage ?? 'matching') {
   view = scenario(order, id, decisions.state?.clarified);
   decisions.render(view);
   buildOptions();
@@ -198,9 +201,6 @@ function selectScenario(id) {
   };
   $('#excluded').textContent = notes[id];
   $('#subtotal').textContent = matched ? `Итого за ${positions(matched)} — ${money(total)}` : 'Сумма пока неизвестна';
-  for (const button of $('#options').children) {
-    button.setAttribute('aria-pressed', button.dataset.id === id);
-  }
   $('#scenarios').classList.toggle('simulated', id !== 'matching');
   clearFilters();
 }
@@ -211,35 +211,52 @@ function toggleDemo(open) {
 }
 
 function buildOptions() {
-  const flow = decisions.state;
-  const choices = flow ? [] : stages.filter(stage => stage.id !== 'revision');
-  if (flow?.id === 'revision') {
-    choices.push({ id: 'reply', title: 'Ответ менеджера', hint: 'Вернуть на согласование' });
-  }
-  if (flow?.id === 'payment') {
-    choices.push({ id: 'paid', title: 'Оплата поступила', hint: 'Перейти к подготовке отгрузки' });
-  }
-  if (flow) choices.push({ id: 'reset', title: 'Начать демо заново', hint: 'Сбросить сохранённое решение' });
-  $('#options').replaceChildren(...choices.map(choice => {
+  if (!DEMO_MODE) return;
+  const id = view.stage.id;
+  const saved = stages.find(step => step.id === decisions.savedId);
+  $('#options').replaceChildren(...demoOptions(id, saved?.id).map(choice => {
     const button = document.createElement('button');
     button.type = 'button';
     button.dataset.id = choice.id;
-    const hint = choice.id === 'matching'
-      ? `${choice.hint} · ${order.processedCount} из ${order.totalCount}`
-      : choice.hint;
-    button.innerHTML = `<span>${choice.title}<small>${hint}</small></span>${check}`;
+    button.disabled = choice.disabled;
+    const isStage = Boolean(choice.label);
+    if (isStage) button.setAttribute('aria-pressed', choice.id === id);
+    else button.className = 'demo-event';
+    const title = document.createElement('span');
+    title.textContent = choice.title;
+    button.append(title);
+    if (choice.id === 'reset' && choice.disabled) {
+      const reason = document.createElement('small');
+      reason.textContent = 'Недоступно после согласования';
+      title.append(reason);
+    } else if (choice.id === saved?.id || choice.id === 'matching') {
+      const hint = document.createElement('small');
+      hint.textContent = choice.id === saved?.id ? 'Сохранённый этап'
+        : `Исходная заявка · ${order.processedCount} из ${order.totalCount}`;
+      title.append(hint);
+    }
+    const icon = choice.disabled ? 'lock' : isStage ? 'check' : choice.id === 'reset' ? 'restart' : 'arrow';
+    button.insertAdjacentHTML('beforeend', check.replace('#check', '#' + icon));
     button.onclick = () => {
       toggleDemo(false);
       $('#scenarios').focus();
-      if (!flow) return selectScenario(choice.id);
-      if (choice.id === 'reset' && !confirm('Начать демо заново? Сохранённое решение и запрос будут удалены.')) return;
+      if (isStage) return decisions.selectDemo(choice.id);
+      if (choice.id === 'reset') {
+        if (!confirm('Начать демо заново? Сохранённое решение, запрос и обращения будут удалены.')) return;
+        if (decisions.apply({ type: 'reset' })) contact.reset();
+        return;
+      }
       decisions.apply({ type: choice.id });
     };
     return button;
   }));
 }
 
-$('#scenarios').onclick = () => toggleDemo($('#options').hidden);
+$('.demo').hidden = !DEMO_MODE;
+$('#scenarios').onclick = () => {
+  toggleDemo($('#options').hidden);
+  $('#options').scrollTop = 0;
+};
 document.addEventListener('click', event => {
   if (!event.target.closest('.demo')) toggleDemo(false);
 });
@@ -282,13 +299,15 @@ async function load() {
     order = validateOrder(await response.json());
     document.title = `Заявка № ${order.number} · Снаблайн`;
     $('#number').textContent = order.number;
-    decisions = setupReview(order, state => {
+    contact = setupContact(order);
+    decisions = setupReview(order, id => {
       toggleDemo(false);
-      selectScenario(state?.id ?? 'matching');
+      $('#manager-dialog').close();
+      selectScenario(id);
       window.scrollTo(0, 0);
       $('#stage-title').focus({ preventScroll: true });
     });
-    selectScenario(decisions.state?.id ?? 'matching');
+    selectScenario(decisions.state?.id);
     showCompany(order.payer);
     $('#app').hidden = false;
   } catch {

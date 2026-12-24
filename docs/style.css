@@ -85,7 +85,14 @@ h2 { font-size: 21px; font-weight: 650; letter-spacing: -.025em; }
 }
 #options button { display: flex; padding: 10px 12px; align-items: center; justify-content: space-between; width: 100%; text-align: left; font-size: 14px; font-weight: 550; border-radius: 9px; }
 #options small { display: block; font-size: 12px; font-weight: 450; color: var(--muted); margin-top: 1px; }
-#options button:not([aria-pressed=true]) .icon { visibility: hidden; }
+#options button[aria-pressed=false]:enabled .icon { visibility: hidden; }
+#options button:disabled { color: #707c90; background: none; cursor: not-allowed; transform: none; }
+#options button:disabled .icon { width: 16px; height: 16px; color: #8996ae; }
+#options .demo-event { color: #1c50d9; min-height: 42px; }
+#options .demo-event:enabled:hover { background: #f1f5ff; }
+#options .demo-event .icon { width: 17px; height: 17px; }
+#options .demo-event[data-id=reset] { border-top: 1px solid var(--line); margin-top: 5px; border-radius: 0 0 9px 9px; }
+#options [data-id=reset]:enabled { color: var(--text); }
 #options button[aria-pressed=true] { background: var(--pale); color: var(--blue); }
 
 /* Обработка и счёт */
@@ -211,7 +218,7 @@ dd { font-weight: 490; }
 @media (hover: hover) {
   .brand:hover, #company:hover .company-link, #company:hover .chevron { color: var(--blue); }
   .primary:hover { background: #1449db; }
-  .secondary:hover, .icon-button:hover, #options button[aria-pressed=false]:hover, .filters [aria-pressed=false]:hover { color: #1245cd; background: #f1f5ff; }
+  .secondary:hover, .icon-button:hover, #options button[aria-pressed=false]:enabled:hover, .filters [aria-pressed=false]:hover { color: #1245cd; background: #f1f5ff; }
   tbody tr:hover { background: #fafbff; }
 }
 
@@ -375,7 +382,17 @@ dd { font-weight: 490; }
   .caption { font-size: 11px; }
 }
 /* Действия покупателя и проверка решения */
-#options { max-height: min(65vh, 410px); overflow-y: auto; }
+#options { max-height: min(69dvh, 460px); overflow-y: auto; overscroll-behavior: contain; }
+#manager { color: #174fde; border-color: #cddbf9; }
+#manager-compose { margin-top: 20px; }
+#manager-sent { background: #eff8f4; color: #12674c; margin-top: 18px; padding: 14px; border-radius: 11px; }
+#manager-sent button { margin-top: 12px; }
+#manager-ref { overflow-wrap: anywhere; }
+#manager-history { margin-bottom: 0; }
+#manager-list { max-height: 32dvh; overflow-y: auto; }
+#manager-list li { white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px 14px; border-top: 1px solid var(--line); }
+#manager-list small { display: block; color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+#approval-error { color: #9e2929; font-size: 14px; margin-top: 10px; }
 #stage-title:focus { outline: none; }
 .review-actions, .dialog-buttons { display: flex; flex-wrap: wrap; gap: 10px; }
 .review-actions { margin-top: 21px; }
@@ -416,11 +433,11 @@ dialog.decision { width: min(540px, 94vw); max-height: 91dvh; padding: 25px 28px
 .tick { display: flex; align-items: flex-start; cursor: pointer; gap: 11px; font-size: 14px; font-weight: 490; margin-top: 16px; }
 .tick input { flex: none; width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--blue); cursor: pointer; }
 .question { display: block; font-size: 14px; font-weight: 580; }
-#comment { width: 100%; resize: vertical; font: inherit; color: inherit; padding: 12px 14px; border: 1px solid var(--outline); border-radius: 10px; margin-top: 9px; display: block; }
-#comment:focus { outline: 0; border-color: #7093ff; box-shadow: 0 0 0 3px var(--pale); }
-#comment::placeholder { color: #778499; }
+textarea { width: 100%; resize: vertical; font: inherit; color: inherit; padding: 12px 14px; border: 1px solid var(--outline); border-radius: 10px; margin-top: 9px; display: block; }
+textarea:focus { outline: 0; border-color: #7093ff; box-shadow: 0 0 0 3px var(--pale); }
+textarea::placeholder { color: #778499; }
 .counter { display: flex; justify-content: space-between; font-size: 12px; margin: 6px 0 12px; color: var(--muted); }
-#comment-error { color: #ab3442; }
+#comment-error, #manager-error { color: #ab3442; }
 .dialog-buttons { margin-top: 22px; justify-content: flex-end; }
 button.primary:disabled { background: #e6ebf4; color: #60718b; cursor: not-allowed; transform: none; }
 @media (min-width: 951px) and (max-width: 1100px) {
@@ -443,7 +460,7 @@ button.primary:disabled { background: #e6ebf4; color: #60718b; cursor: not-allow
   dialog.decision { padding: 16px; }
   .decision summary { padding: 12px 10px; font-size: 13px; }
   .decision summary strong, #chosen { font-size: 13px; }
-  #comment { font-size: 16px; }
+  textarea { font-size: 16px; }
   .form-hint, .consequence, .tick, .feedback li, .decision li { font-size: 13px; }
 }
 @media (max-width: 370px) {

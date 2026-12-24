@@ -1,4 +1,5 @@
 import { money, shippingText } from './order.js';
+import { DEMO_MODE, demoState, allowedDemoAction } from './demo.js';
 import { initialReview, transition, restoreFlow, offerKey } from './workflow.js';
 
 function reviewList(container, items, describe) {
@@ -13,7 +14,7 @@ const requestedName = item => `№ ${item.id} · ${item.clientName} — ${item.q
 
 export function setupReview(order, onChange) {
   const find = selector => document.querySelector(selector);
-  const key = 'buyer-cabinet:v1:' + order.number;
+  const key = (DEMO_MODE ? 'buyer-cabinet:v1:' : 'customer:v1:') + order.number;
   const confirmation = find('#confirmation');
   const changes = find('#changes');
   const verified = find('#verified');
@@ -35,7 +36,15 @@ export function setupReview(order, onChange) {
   }
 
   let raw = read();
-  let state = restoreFlow(order, raw);
+  let saved = restoreFlow(order, raw);
+  let state = saved;
+
+  function selectDemo(id) {
+    if (sync() || !allowedDemoAction(id, view.stage.id, saved?.id)) return;
+    closeDialogs();
+    state = demoState(order, id, saved);
+    onChange(id);
+  }
 
   function closeDialogs() {
     confirmation.close();
@@ -49,35 +58,58 @@ export function setupReview(order, onChange) {
     if (!storageAvailable || latest === raw) return false;
     closeDialogs();
     raw = latest;
-    state = restoreFlow(order, raw);
-    onChange(state);
+    saved = restoreFlow(order, raw);
+    state = saved;
+    onChange(state?.id);
     return true;
   }
 
+  // Вкладка могла находиться в кэше переходов, когда решение приняли в другом окне.
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) sync();
+  });
   window.addEventListener('storage', event => {
     if (event.key === key || event.key === null) sync();
   });
 
   function apply(event) {
     if (sync()) return;
-    const next = event.type === 'reset' ? null : transition(order, state ?? initialReview, event);
-    closeDialogs();
-    state = next;
-    raw = next ? JSON.stringify({ ...next, offer: offerKey(order) }) : null;
+    const reset = event.type === 'reset';
+    const decision = ['approve', 'request'].includes(event.type);
+    if (!decision && !allowedDemoAction(event.type, view.stage.id, saved?.id)) return;
+    if (decision && ['payment', 'shipping'].includes(saved?.id)) return;
+    if (!reset && view.stage.id !== (state?.id ?? 'review')) return;
+    const next = reset ? null : transition(order, state ?? initialReview, event);
+    const updated = next ? JSON.stringify({ ...next, offer: offerKey(order) }) : null;
     try {
-      if (raw) localStorage.setItem(key, raw);
+      if (updated) localStorage.setItem(key, updated);
       else localStorage.removeItem(key);
+      storageAvailable = true;
+      find('#storage-note').hidden = true;
     } catch {
+      // Не подтверждаем необратимое действие, если решение потеряется при обновлении.
       storageAvailable = false;
       find('#storage-note').hidden = false;
+      if (event.type === 'approve') {
+        find('#approval-error').hidden = false;
+        confirmButton.disabled = false;
+        return;
+      }
     }
-    onChange(state);
+    closeDialogs();
+    raw = updated;
+    saved = state = next;
+    onChange(state?.id);
+    return true;
   }
 
   function render(current) {
     view = current;
     const reviewing = view.stage.id === 'review';
-    find('.review-actions').hidden = !reviewing;
+    const afterApproval = ['payment', 'shipping'].includes(view.stage.id);
+    find('.review-actions').hidden = !reviewing && !afterApproval;
+    find('#approve').hidden = find('#request-change').hidden = !reviewing;
+    find('#manager').hidden = !afterApproval;
     find('#approve').disabled = !view.invoice;
     find('#download').classList.toggle('muted-link', reviewing);
     const request = state?.request;
@@ -95,7 +127,7 @@ export function setupReview(order, onChange) {
       ? 'Подтвердили ближайшие сроки отгрузки для доступных товаров из запроса. Сроки отмечены в списке. Состав и цены прежние.'
       : 'Поставщики подтвердили отсутствие выбранных товаров. Замен пока нет. Состав и цены предложения прежние.';
     find('#manager-reply').textContent = replied ? reply
-      : 'Для имитации ответа выберите «Демо» → «Ответ менеджера».';
+      : DEMO_MODE ? 'Для имитации ответа выберите «Демо» → «Ответ менеджера».' : 'Запрос на рассмотрении.';
   }
 
   for (const button of document.querySelectorAll('[data-dismiss]')) {
@@ -104,12 +136,14 @@ export function setupReview(order, onChange) {
 
   function startDecision() {
     if (sync() || view.stage.id !== 'review' || confirmation.open || changes.open) return false;
+    if (['payment', 'shipping'].includes(saved?.id)) return false;
     snapshot = { version: state?.version ?? 1, total: view.counts.total };
     return true;
   }
 
   find('#approve').onclick = () => {
     if (!view.invoice || !startDecision()) return;
+    find('#approval-error').hidden = true;
     verified.checked = false;
     confirmButton.disabled = true;
     find('.offer-summary').open = false;
@@ -174,5 +208,9 @@ export function setupReview(order, onChange) {
     apply({ type: 'request', ...snapshot, ids: selectedIds(), comment: comment.value });
   };
 
-  return { render, apply, get state() { return state; } };
+  return {
+    render, apply, selectDemo,
+    get state() { return state; },
+    get savedId() { return saved?.id; },
+  };
 }

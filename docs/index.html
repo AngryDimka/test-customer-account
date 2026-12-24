@@ -44,7 +44,7 @@
             <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#copy"/></svg>
           </button>
         </div>
-        <div class="demo">
+        <div class="demo" hidden>
           <button type="button" id="scenarios" class="secondary" aria-expanded="false" aria-controls="options">
             <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#controls"/></svg>
             <span>Демо<span class="wide">-сценарий</span></span>
@@ -54,7 +54,7 @@
         </div>
       </div>
 
-      <p class="notice" role="status" id="storage-note" hidden>Хранилище браузера недоступно. Изменения сохранятся только до перезагрузки страницы.</p>
+      <p class="notice" role="status" id="storage-note" hidden>Хранилище браузера недоступно. Согласование требует сохранения решения. Остальные изменения сохранятся до перезагрузки страницы.</p>
       <div class="overview" aria-live="polite">
         <section class="panel progress" aria-labelledby="stage-title">
           <div class="progress-top">
@@ -71,6 +71,10 @@
               Согласовать предложение
             </button>
             <button type="button" class="secondary" id="request-change" aria-haspopup="dialog">Запросить изменения</button>
+            <button type="button" class="secondary" id="manager" aria-haspopup="dialog" aria-controls="manager-dialog" hidden>
+              <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#message"/></svg>
+              Связаться с менеджером
+            </button>
           </div>
           <ol class="steps" aria-label="Этапы заявки"></ol>
         </section>
@@ -156,6 +160,37 @@
     </div>
   </main>
 
+  <dialog class="panel decision" id="manager-dialog" aria-labelledby="manager-title">
+    <form id="manager-form">
+      <div class="dialog-heading">
+        <h2 id="manager-title">Связаться с менеджером</h2>
+        <button type="button" class="icon-button" data-dismiss aria-label="Закрыть">
+          <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#close"/></svg>
+        </button>
+      </div>
+      <p class="form-hint" id="manager-ref"></p>
+      <div id="manager-compose">
+        <label class="question" for="manager-question">Ваш вопрос</label>
+        <textarea id="manager-question" rows="4" maxlength="500" required autofocus
+          aria-describedby="manager-note" placeholder="Например, уточните дату отгрузки"></textarea>
+        <div class="counter"><span id="manager-error" role="alert"></span><span id="manager-count"></span></div>
+        <p class="form-hint" id="manager-note">В прототипе обращение сохраняется только в браузере. Менеджер его не получит.</p>
+        <div class="dialog-buttons">
+          <button type="button" class="secondary" data-dismiss>Отмена</button>
+          <button type="submit" class="primary" id="manager-send" disabled>Оставить обращение</button>
+        </div>
+      </div>
+      <div id="manager-sent" role="status" hidden>
+        <p>Обращение сохранено в браузере. Статус заявки не изменился.</p>
+        <button type="button" class="secondary" data-dismiss>Готово</button>
+      </div>
+      <details id="manager-history" hidden>
+        <summary>Мои обращения <span id="manager-total"></span></summary>
+        <ul id="manager-list"></ul>
+      </details>
+    </form>
+  </dialog>
+
   <dialog class="panel decision" id="confirmation" aria-labelledby="confirm-title">
     <form id="approve-form">
       <div class="dialog-heading">
@@ -173,7 +208,8 @@
         <strong>Не входят в счёт и отгрузку</strong>
         <ul id="omitted-rows"></ul>
       </div>
-      <p class="consequence">Заявка перейдёт к ожиданию оплаты. После подтверждения изменить предложение будет нельзя.</p>
+      <p class="consequence">Заявка перейдёт к ожиданию оплаты. После подтверждения вернуться к подбору, изменить предложение или сбросить заявку будет нельзя.</p>
+      <p id="approval-error" role="alert" hidden>Согласование не сохранено. Разрешите браузеру сохранять данные сайта и повторите попытку.</p>
       <label class="tick">
         <input id="verified" type="checkbox" required autocomplete="off">
         <span>Я проверил состав, количество, цены и сроки отгрузки всех позиций в счёте</span>
