@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7fb">
+  <meta name="description" content="Кабинет покупателя Снаблайн. Этапы обработки заявки, предложения поставщиков, сроки отгрузки и учебный PDF-счёт.">
+  <title>Заявка · Снаблайн</title>
+  <link rel="icon" href="./assets/brand.svg" type="image/svg+xml">
+  <link rel="preload" href="./assets/fonts/inter-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body id="top">
+  <header class="masthead">
+    <div class="wrap bar">
+      <div class="identity">
+        <a class="brand" href="#top" title="К началу страницы" aria-label="Снаблайн — к началу страницы">
+          <img src="./assets/brand.svg" alt="" width="36" height="38">Снаблайн
+        </a>
+        <span class="subtitle">Кабинет покупателя</span>
+      </div>
+      <button id="company" type="button" aria-haspopup="dialog" aria-controls="details" hidden>
+        <span class="company-icon"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#office"/></svg></span>
+        <span class="company-name"><span id="company-name"></span><span class="company-link">Реквизиты</span></span>
+        <svg class="icon chevron" aria-hidden="true"><use href="./assets/icons.svg#down"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <noscript>Для просмотра заявки включите JavaScript в браузере.</noscript>
+    <div id="loading" role="status" hidden>Загружаем заявку…</div>
+    <section class="panel empty" id="failure" role="alert" hidden>
+      <h1>Не удалось загрузить заявку</h1>
+      <p>Проверьте подключение и повторите попытку.</p>
+      <button class="primary" type="button" id="retry">Повторить</button>
+    </section>
+    <div id="app" hidden>
+      <div class="page-heading">
+        <div class="heading-left">
+          <h1>Заявка №&nbsp;<span id="number"></span></h1>
+          <button type="button" class="icon-button" id="copy-number" title="Скопировать номер заявки" aria-label="Скопировать номер заявки">
+            <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#copy"/></svg>
+          </button>
+        </div>
+        <div class="demo">
+          <button type="button" id="scenarios" class="secondary" aria-expanded="false" aria-controls="options">
+            <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#controls"/></svg>
+            <span>Демо<span class="wide">-сценарий</span></span>
+            <svg class="icon chevron" aria-hidden="true"><use href="./assets/icons.svg#down"/></svg>
+          </button>
+          <div id="options" class="panel" role="group" aria-label="Сценарии обработки заявки" hidden></div>
+        </div>
+      </div>
+
+      <div class="overview" aria-live="polite">
+        <section class="panel progress" aria-labelledby="stage-title">
+          <div class="progress-top">
+            <div class="intro">
+              <h2 id="stage-title"></h2>
+              <p id="description"></p>
+              <p id="action"></p>
+            </div>
+            <img class="illustration" src="./assets/selection.webp" width="660" height="440" alt="">
+          </div>
+          <ol class="steps" aria-label="Этапы заявки"></ol>
+        </section>
+
+        <section class="panel summary" aria-labelledby="sum-title">
+          <div class="bill-header">
+            <h2 id="sum-title">Сумма по заявке</h2>
+            <span class="badge" id="payment"></span>
+          </div>
+          <p id="amount"></p>
+          <p id="total-note"></p>
+          <div id="document">
+            <a class="primary" id="download" download>
+              <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#download"/></svg>
+              Скачать счёт <span class="extension">PDF</span>
+            </a>
+            <p class="caption" id="invoice-note"></p>
+          </div>
+          <div class="no-invoice" id="no-invoice" hidden>
+            <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#clock"/></svg>
+            Счёт появится после подбора
+          </div>
+        </section>
+      </div>
+
+      <section class="panel items" aria-labelledby="products-heading">
+        <div class="toolbar">
+          <h2 id="products-heading">Позиции заявки</h2>
+          <div class="filters" role="group" aria-label="Фильтр по статусу">
+            <button type="button" data-filter="all" aria-pressed="true">Все <span></span></button>
+            <button type="button" data-filter="matched" aria-pressed="false">Подобраны <span></span></button>
+            <button type="button" data-filter="pending" aria-pressed="false"><span id="pending-name">В подборе</span> <span></span></button>
+          </div>
+          <label class="search">
+            <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#search"/></svg>
+            <input id="query" type="search" placeholder="Поиск по товарам" aria-label="Поиск по названию или артикулу" maxlength="150" autocomplete="off">
+          </label>
+        </div>
+        <span class="sr-only" role="status" id="result-count"></span>
+        <table aria-labelledby="products-heading">
+          <colgroup><col class="num"><col class="requested"><col class="suggested"><col class="qty"><col class="price"><col class="sum"><col class="eta"></colgroup>
+          <thead>
+            <tr>
+              <th scope="col">№</th>
+              <th scope="col">Вы запросили</th>
+              <th scope="col">Предложение поставщика</th>
+              <th scope="col" class="numeric">Кол-во</th>
+              <th scope="col" class="numeric">Цена за ед.</th>
+              <th scope="col" class="numeric">Сумма</th>
+              <th scope="col" class="shipment">
+                <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#truck"/></svg>Отгрузка
+              </th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+        <div id="empty" class="empty" hidden>
+          <h3>Товары не найдены</h3>
+          <p>Измените запрос или выберите другой статус.</p>
+          <button class="secondary" id="reset" type="button">Сбросить фильтры</button>
+        </div>
+        <div class="items-footer">
+          <span id="excluded"></span>
+          <strong id="subtotal"></strong>
+        </div>
+      </section>
+      <footer>Учебная заявка · Реквизиты вымышлены, счёт не предназначен для оплаты</footer>
+    </div>
+  </main>
+
+  <dialog id="details" class="panel" aria-labelledby="details-title">
+    <div class="dialog-heading">
+      <h2 id="details-title">Реквизиты плательщика</h2>
+      <form method="dialog">
+        <button type="submit" class="icon-button" aria-label="Закрыть" autofocus>
+          <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#close"/></svg>
+        </button>
+      </form>
+    </div>
+    <p id="payer"></p>
+    <dl id="fields"></dl>
+    <p class="notice" id="payer-note"></p>
+    <button class="secondary" id="copy-details" type="button">
+      <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#copy"/></svg>Скопировать реквизиты
+    </button>
+    <span role="status" id="details-status"></span>
+  </dialog>
+  <div id="toast" role="status"></div>
+
+  <template id="row">
+    <tr>
+      <th scope="row" class="position"></th>
+      <td class="request">
+        <div class="request-body">
+          <span class="image-tile" aria-hidden="true">
+            <span class="product"></span>
+            <svg class="icon"><use href="./assets/icons.svg#box"/></svg>
+          </span>
+          <div><span class="mobile-label">Вы запросили</span><span class="client"></span></div>
+          <svg class="icon arrow" aria-hidden="true"><use href="./assets/icons.svg#arrow"/></svg>
+        </div>
+      </td>
+      <td class="offer">
+        <span class="mobile-label">Предложение поставщика</span>
+        <span class="supplier"></span>
+        <span class="sku"></span>
+        <span class="pending-label"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#clock"/></svg><span>В подборе</span></span>
+      </td>
+      <td class="numeric quantity"><span class="mobile-label">Кол-во</span><span></span></td>
+      <td class="numeric unit-price"><span class="mobile-label">Цена за ед.</span><span></span></td>
+      <td class="numeric line-total"><span class="mobile-label">Сумма</span><span></span></td>
+      <td class="shipment"><span class="mobile-label">Отгрузка</span><span class="days"></span><span class="after"></span></td>
+    </tr>
+  </template>
+</body>

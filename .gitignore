@@ -1,0 +1,15 @@
+INTERVIEW.md
+.env
+.env.*
+!.env.example
+node_modules/
+coverage/
+playwright-report/
+test-results/
+*.log
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+__pycache__/
+.venv/
