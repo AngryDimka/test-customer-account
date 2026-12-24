@@ -8,7 +8,7 @@ const order = JSON.parse(readFileSync(new URL('order.json', materials), 'utf8'))
 
 test('Сверка с заявкой № 853933 и контрольной суммой в копейках', () => {
   assert.equal(validateOrder(order).number, '853933');
-  assert.deepEqual(summarize(order.items), { all: 10, matched: 9, pending: 1, total: 13178600 });
+  assert.deepEqual(summarize(order.items), { all: 10, matched: 9, pending: 1, unavailable: 0, total: 13178600 });
   assert.equal(order.payer.inn, '0000000000');
   assert.equal(order.payer.kpp, '000000000');
 });
@@ -45,12 +45,60 @@ test('Ранняя стадия скрывает предложения, опл�
   const before = structuredClone(order);
   const { items, counts, payment, invoice } = scenario(order, 'creation');
   assert.equal(scenario(order, 'creation').stage.title, 'Создание заявки');
-  assert.deepEqual(counts, { all: 10, matched: 0, pending: 10, total: null });
+  assert.deepEqual(counts, { all: 10, matched: 0, pending: 10, unavailable: 0, total: null });
   assert.ok(items.every(i => !i.supplierName && !i.supplierSku && !i.shippingEta &&
     i.unitPriceKopecks === null && i.lineTotalKopecks === null));
   assert.equal(payment, 'none');
   assert.equal(invoice, null);
   assert.deepEqual(order, before);
+});
+
+test('При согласовании виден ответ поставщика об отсутствии позиции № 10', () => {
+  const review = scenario(order, 'review');
+  assert.equal(review.counts.all, 10);
+  assert.equal(review.counts.pending, 0);
+  assert.equal(review.counts.unavailable, 1);
+  const items = filterItems(review.items, 'unavailable', 'Тройник');
+  assert.equal(items.length, 1);
+  assert.equal(items[0].id, 10);
+  assert.equal(items[0].lineTotalKopecks, null);
+  assert.equal(order.items[9].status, 'pending');
+});
+
+test('Отгрузка включает только девять согласованных позиций и исключает отсутствующий товар из поиска', () => {
+  const shipping = scenario(order, 'shipping');
+  assert.deepEqual(shipping.items.map(item => item.id), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  assert.deepEqual(shipping.counts, { all: 9, matched: 9, pending: 0, unavailable: 0, total: 13178600 });
+  assert.deepEqual(filterItems(shipping.items, 'all', 'DN160/110'), []);
+  assert.equal(scenario(order, 'matching').items.length, 10);
+});
+
+test('В отгрузку не попадут отсутствующие товары в начале, середине и конце списка', () => {
+  const absent = id => ({ ...order.items[9], id, status: 'unavailable' });
+  const items = [absent(57), ...order.items.slice(0, 4), absent(86), ...order.items.slice(4), absent(29)];
+  const example = validateOrder({ ...order, items, totalCount: items.length });
+  const review = scenario(example, 'review');
+  assert.equal(review.counts.unavailable, 4);
+  const shipping = scenario(example, 'shipping');
+  assert.deepEqual(shipping.items, order.items.slice(0, 9));
+  assert.equal(shipping.counts.total, order.totalKopecks);
+  assert.equal(shipping.items.some(item => item.status !== 'matched'), false);
+  assert.equal(filterItems(shipping.items, 'all', 'DN160/110').length, 0);
+});
+
+test('Отгрузка отбирает товары по статусу, даже если доступен только последний товар', () => {
+  const items = order.items.map(row => ({ ...order.items[9], id: row.id, status: 'unavailable' }));
+  const empty = validateOrder({ ...order, processedCount: 0, totalKopecks: 0, items });
+  const shipment = scenario(empty, 'shipping');
+  assert.deepEqual(shipment.items, []);
+  assert.equal(shipment.counts.total, null);
+  assert.equal(shipment.invoice, null);
+  assert.equal(shipment.payment, 'none');
+
+  const available = { ...order.items[0], id: 10 };
+  const lastOnly = validateOrder({ ...order, processedCount: 1, totalKopecks: available.lineTotalKopecks,
+    items: [...items.slice(0, -1), available] });
+  assert.deepEqual(scenario(lastOnly, 'shipping').items, [available]);
 });
 
 test('Отображение разных этапов не меняет состав выставленного счёта', () => {
@@ -60,9 +108,10 @@ test('Отображение разных этапов не меняет сос�
   assert.equal(matching.payment, 'unpaid');
   assert.equal(review.payment, 'unpaid');
   assert.equal(shipping.payment, 'paid');
-  assert.deepEqual(review.items, shipping.items);
+  assert.deepEqual(review.items.filter(i => i.status === 'matched'), shipping.items);
   assert.equal(shipping.invoice.number, 'DEMO-853933');
-  assert.deepEqual(shipping.counts, matching.counts);
+  assert.equal(shipping.counts.total, matching.counts.total);
+  assert.equal(review.counts.total, matching.counts.total);
   assert.equal(order.paymentStatus, 'unpaid');
   assert.throws(() => scenario(order, 'missing'));
 });

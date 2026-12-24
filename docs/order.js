@@ -9,12 +9,16 @@ export function money(kopecks) {
   return (kopecks % 100 ? fractional : rubles).format(kopecks / 100);
 }
 
+// Только предложение со статусом matched участвует в расчёте и отгрузке.
+const isMatched = item => item.status === 'matched';
+
 export function summarize(items) {
-  const matched = items.filter(item => item.status === 'matched');
+  const matched = items.filter(isMatched);
   return {
     all: items.length,
     matched: matched.length,
-    pending: items.length - matched.length,
+    pending: items.filter(item => item.status === 'pending').length,
+    unavailable: items.filter(item => item.status === 'unavailable').length,
     total: matched.length ? matched.reduce((sum, item) => sum + item.lineTotalKopecks, 0) : null,
   };
 }
@@ -35,12 +39,12 @@ export function validateOrder(order) {
   for (const item of items) {
     requireValid(Number.isSafeInteger(item.id) && item.id > 0 && hasText(item.clientName) && hasText(item.unit));
     requireValid(Number.isSafeInteger(item.quantity) && item.quantity > 0);
-    if (item.status === 'matched') {
+    if (isMatched(item)) {
       requireValid(hasText(item.supplierName) && isAmount(item.unitPriceKopecks) && isAmount(item.lineTotalKopecks));
       requireValid(item.quantity * item.unitPriceKopecks === item.lineTotalKopecks);
       requireValid(item.shippingEta == null || hasText(item.shippingEta));
     } else {
-      requireValid(item.status === 'pending' && item.unitPriceKopecks === null &&
+      requireValid(['pending', 'unavailable'].includes(item.status) && item.unitPriceKopecks === null &&
         item.lineTotalKopecks === null && item.supplierName === null);
     }
   }
@@ -68,7 +72,15 @@ function withoutOffer({ id, clientName, quantity, unit }) {
 export function scenario(order, id) {
   const stage = stages.find(step => step.id === id);
   if (!stage) throw new Error('Неизвестный сценарий');
-  const items = id === 'creation' ? order.items.map(withoutOffer) : order.items;
+  let items = order.items;
+  if (id === 'creation') items = order.items.map(withoutOffer);
+  if (id === 'review' || id === 'shipping') {
+    // К согласованию в демо поставщики ответили по всем оставшимся запросам.
+    const proposal = order.items.map(item => item.status === 'pending'
+      ? { ...item, status: 'unavailable' }
+      : item);
+    items = id === 'shipping' ? proposal.filter(isMatched) : proposal;
+  }
   const counts = summarize(items);
   const payment = !counts.matched ? 'none' : id === 'shipping' ? 'paid' : order.paymentStatus;
   return { stage, items, counts, payment, invoice: counts.matched ? order.invoice : null };

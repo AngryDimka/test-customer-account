@@ -126,7 +126,7 @@ h2 { font-size: 21px; font-weight: 650; letter-spacing: -.025em; }
 .summary { padding: 23px 26px 19px; display: flex; flex-direction: column; }
 .bill-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .bill-header h2 { font-size: 16px; font-weight: 560; letter-spacing: -.015em; color: var(--text); }
-.badge, .pending-label { display: inline-flex; gap: 7px; align-items: center; font-size: 13px; font-weight: 550; color: #925300; background: #fff4de; border-radius: 30px; padding: 4px 11px; }
+.badge, .pending-label, .unavailable-label { display: inline-flex; gap: 7px; align-items: center; font-size: 13px; font-weight: 550; color: #925300; background: #fff4de; border-radius: 30px; padding: 4px 11px; }
 .badge::before { content: ""; border-radius: 50%; width: 7px; height: 7px; background: #ed990d; }
 .badge[data-status=paid] { background: #e4f8ef; color: #097047; }
 .badge[data-status=none] { background: #f2f4f8; color: var(--muted); }
@@ -141,7 +141,7 @@ h2 { font-size: 21px; font-weight: 650; letter-spacing: -.025em; }
 
 /* Поиск и позиции */
 .toolbar { padding: 22px 26px; display: flex; align-items: center; gap: 28px; }
-.filters { display: flex; align-items: center; gap: 5px; }
+.filters { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
 .filters button {
   display: inline-flex; gap: 7px; align-items: center; justify-content: center; min-height: 36px;
   color: #57667f; padding: 0 13px; border-radius: 9px; font-size: 14px; font-weight: 520;
@@ -181,10 +181,11 @@ thead th:first-child, .position { text-align: center; padding-left: 12px; }
 .shipment { padding-left: clamp(20px, 2.6vw, 40px); padding-right: 12px; }
 .shipment .icon { width: 17px; height: 17px; vertical-align: -4px; margin-right: 6px; }
 .days { font-weight: 490; }
-.pending .unit-price, .pending .line-total, .pending .days { color: var(--muted); font-weight: 450; }
-.pending-label, .pending .supplier, .pending .sku { display: none; }
-.pending .pending-label { display: inline-flex; padding: 5px 10px; gap: 6px; }
-.pending-label .icon { width: 16px; height: 16px; }
+:is(.pending, .unavailable) :is(.unit-price, .line-total, .days) { color: var(--muted); font-weight: 450; }
+.pending-label, .unavailable-label, .supplier:empty, .sku:empty { display: none; }
+.pending .pending-label, .unavailable .unavailable-label { display: inline-flex; padding: 5px 10px; gap: 6px; }
+.unavailable-label { background: #fcefee; color: #a33636; }
+.offer .icon { width: 16px; height: 16px; }
 .items-footer { padding: 22px 26px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .items-footer strong { font-weight: 620; }
 #excluded, footer, #loading, .empty p, .notice { color: var(--muted); font-size: 14px; }
@@ -366,7 +367,7 @@ dd { font-weight: 490; }
   :root { --gutter: 10px; }
   .progress, .summary, .toolbar, tbody tr { padding-inline: 12px; }
   .steps { font-size: 10.5px; margin-inline: 23px; }
-  .filters button { padding: 0 6px; font-size: 12px; }
+  .filters button { padding: 0 5px; font-size: 12px; gap: 3px; }
   #scenarios { padding: 0 8px; }
   .intro h2 { font-size: 18px; }
   .intro p, #total-note { font-size: 13px; }
