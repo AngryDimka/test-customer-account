@@ -225,11 +225,7 @@ function buildOptions() {
     const title = document.createElement('span');
     title.textContent = choice.title;
     button.append(title);
-    if (choice.id === 'reset' && choice.disabled) {
-      const reason = document.createElement('small');
-      reason.textContent = 'Недоступно после согласования';
-      title.append(reason);
-    } else if (choice.id === saved?.id || choice.id === 'matching') {
+    if (choice.id === saved?.id || choice.id === 'matching') {
       const hint = document.createElement('small');
       hint.textContent = choice.id === saved?.id ? 'Сохранённый этап'
         : `Исходная заявка · ${order.processedCount} из ${order.totalCount}`;

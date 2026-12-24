@@ -7,10 +7,12 @@ export const DEMO_MODE = true;
 // После согласования даже через меню нельзя изменить решение или пропустить оплату.
 export function allowedDemoAction(action, id, savedId) {
   if (!DEMO_MODE) return false;
+  // Полный перезапуск демо доступен даже после согласования.
+  if (action === 'reset') return true;
   if (action === 'paid') return id === 'payment' && savedId !== 'shipping';
   if (['payment', 'shipping'].includes(savedId)) return action === savedId;
   if (action === 'reply') return id === 'revision';
-  return action === 'reset' || stages.some(stage => stage.id === action);
+  return stages.some(stage => stage.id === action);
 }
 
 export function demoOptions(id, savedId) {

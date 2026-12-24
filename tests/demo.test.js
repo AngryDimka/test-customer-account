@@ -18,20 +18,27 @@ test('Меню содержит шесть этапов и завершает с
   }
 });
 
-test('После подтверждения нельзя сбросить заявку, вернуться или пропустить оплату', () => {
+test('Полный перезапуск демо доступен последним пунктом на каждом сохранённом этапе', () => {
+  for (const { id } of stages) {
+    const reset = demoOptions(id, id).at(-1);
+    assert.equal(reset.id, 'reset');
+    assert.equal(reset.disabled, false);
+    assert.ok(allowedDemoAction('reset', id, id));
+  }
+});
+
+test('После подтверждения нельзя вернуться на предыдущий этап или пропустить оплату', () => {
   const options = demoOptions('payment', 'payment');
-  assert.deepEqual(options.filter(option => !option.disabled).map(option => option.id), ['payment', 'paid']);
-  assert.ok(options.at(-1).disabled);
-  for (const key of ['reset', 'reply', 'shipping', 'creation', 'matching', 'review', 'revision']) {
+  assert.deepEqual(options.filter(option => !option.disabled).map(option => option.id), ['payment', 'paid', 'reset']);
+  for (const key of ['reply', 'shipping', 'creation', 'matching', 'review', 'revision']) {
     assert.equal(allowedDemoAction(key, 'payment', 'payment'), false);
   }
   assert.ok(allowedDemoAction('paid', 'payment', 'payment'));
 });
 
 test('После оплаты нельзя повторить платёж или откатить отгрузку', () => {
-  assert.deepEqual(demoOptions('shipping', 'shipping').filter(option => !option.disabled).map(option => option.id), ['shipping']);
+  assert.deepEqual(demoOptions('shipping', 'shipping').filter(option => !option.disabled).map(option => option.id), ['shipping', 'reset']);
   assert.equal(allowedDemoAction('paid', 'shipping', 'shipping'), false);
-  assert.equal(allowedDemoAction('reset', 'shipping', 'shipping'), false);
 });
 
 test('Прямой просмотр доработки и оплаты допускает соответствующие события', () => {
