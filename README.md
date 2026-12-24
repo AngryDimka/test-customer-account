@@ -2,7 +2,7 @@
 
 Фронтенд-прототип страницы заявки № 853933. Покупатель может сопоставить свой список с предложениями поставщиков, проверить цены и сроки отгрузки, посмотреть реквизиты и скачать PDF-счёт без входа в аккаунт.
 
-**[Снимок страницы](./preview.webp)** · [Данные заявки](./docs/materials/order.json) · [Пример счёта](./docs/materials/invoice-demo.pdf)
+**[Открыть демо](https://angrydimka.github.io/test-customer-account/)** · **[Снимок страницы](./preview.webp)** · [Данные заявки](./docs/materials/order.json) · [Пример счёта](./docs/materials/invoice-demo.pdf)
 
 ## Как проверить
 
